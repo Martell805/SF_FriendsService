@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${FRIENDS_DB_NAME:-friends}
+      POSTGRES_USER: ${FRIENDS_DB_USER:-friends}
+      POSTGRES_PASSWORD: ${FRIENDS_DB_PASSWORD:-friends}
+    ports:
+      - "127.0.0.1:${FRIENDS_DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres-data:

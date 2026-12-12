@@ -1,0 +1,75 @@
+diff --git a/README.md b/README.md
+index 710cc6f..0a031f9 100644
+--- a/README.md
++++ b/README.md
+@@ -16,6 +16,13 @@ curl -i http://localhost:8080/health
+ | Метод и путь | Ответ |
+ | --- | --- |
+ | `GET /health` | `200 OK`, текст `OK` в UTF-8 |
++| `GET /hello` | `200 OK`, текст `Hello, Friends Service!` в UTF-8 |
++
++Пример запроса к приветствию
++
++```bash
++curl -i http://localhost:8080/hello
++```
+
+ ## Веб-фреймворк
+
+diff --git a/src/main/java/ru/vovandiya/friends/FriendsService.java b/src/main/java/ru/vovandiya/friends/FriendsService.java
+index 8c5dd9f..6ff0044 100644
+--- a/src/main/java/ru/vovandiya/friends/FriendsService.java
++++ b/src/main/java/ru/vovandiya/friends/FriendsService.java
+@@ -11,9 +11,15 @@ public final class FriendsService {
+
+     public static void main(String[] args) throws IOException {
+         int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
+-        WebServer server = new WebServer(new InetSocketAddress(port));
+-        server.route("GET", "/health", request -> Response.text(200, "OK"));
++        WebServer server = createServer(new InetSocketAddress(port));
+         server.start();
+         Runtime.getRuntime().addShutdownHook(new Thread(server::close));
+     }
++
++    static WebServer createServer(InetSocketAddress address) {
++        WebServer server = new WebServer(address);
++        server.route("GET", "/health", request -> Response.text(200, "OK"));
++        server.route("GET", "/hello", request -> Response.text(200, "Hello, Friends Service!"));
++        return server;
++    }
+ }
+diff --git a/src/test/java/ru/vovandiya/friends/FriendsServiceTest.java b/src/test/java/ru/vovandiya/friends/FriendsServiceTest.java
+new file mode 100644
+index 0000000..b81c130
+--- /dev/null
++++ b/src/test/java/ru/vovandiya/friends/FriendsServiceTest.java
+@@ -0,0 +1,29 @@
++package ru.vovandiya.friends;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++import java.net.InetSocketAddress;
++import java.net.URI;
++import java.net.http.HttpClient;
++import java.net.http.HttpRequest;
++import java.net.http.HttpResponse;
++import java.time.Duration;
++import org.junit.jupiter.api.Test;
++import ru.vovandiya.friends.web.WebServer;
++
++class FriendsServiceTest {
++    @Test
++    void returnsGreeting() throws Exception {
++        try (WebServer server = FriendsService.createServer(new InetSocketAddress("127.0.0.1", 0));
++                HttpClient client = HttpClient.newHttpClient()) {
++            server.start();
++            URI uri = URI.create("http://127.0.0.1:" + server.port() + "/hello");
++            HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).build();
++
++            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
++
++            assertEquals(200, response.statusCode());
++            assertEquals("Hello, Friends Service!", response.body());
++        }
++    }
++}
