@@ -11,9 +11,15 @@ public final class FriendsService {
 
     public static void main(String[] args) throws IOException {
         int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
-        WebServer server = new WebServer(new InetSocketAddress(port));
-        server.route("GET", "/health", request -> Response.text(200, "OK"));
+        WebServer server = createServer(new InetSocketAddress(port));
         server.start();
         Runtime.getRuntime().addShutdownHook(new Thread(server::close));
+    }
+
+    static WebServer createServer(InetSocketAddress address) {
+        WebServer server = new WebServer(address);
+        server.route("GET", "/health", request -> Response.text(200, "OK"));
+        server.route("GET", "/hello", request -> Response.text(200, "Hello, Friends Service!"));
+        return server;
     }
 }
