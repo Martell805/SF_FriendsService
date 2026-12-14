@@ -2,6 +2,9 @@ package ru.vovandiya.friends;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import ru.vovandiya.friends.api.ApiRoutes;
+import ru.vovandiya.friends.db.Database;
+import ru.vovandiya.friends.service.AccountService;
 import ru.vovandiya.friends.web.Response;
 import ru.vovandiya.friends.web.WebServer;
 
@@ -11,9 +14,15 @@ public final class FriendsService {
 
     public static void main(String[] args) throws IOException {
         int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
-        WebServer server = new WebServer(new InetSocketAddress(port));
-        server.route("GET", "/health", request -> Response.text(200, "OK"));
+        WebServer server = createServer(new InetSocketAddress(port), Database.fromEnvironment());
         server.start();
         Runtime.getRuntime().addShutdownHook(new Thread(server::close));
+    }
+
+    static WebServer createServer(InetSocketAddress address, Database database) {
+        WebServer server = new WebServer(address);
+        server.route("GET", "/health", request -> Response.text(200, "OK"));
+        ApiRoutes.register(server, new AccountService(database));
+        return server;
     }
 }

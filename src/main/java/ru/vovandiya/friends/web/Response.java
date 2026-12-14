@@ -14,4 +14,8 @@ public record Response(int status, String contentType, String body) {
     public static Response text(int status, String body) {
         return new Response(status, "text/plain; charset=utf-8", body);
     }
+
+    public static Response json(int status, String body) {
+        return new Response(status, "application/json; charset=utf-8", body);
+    }
 }

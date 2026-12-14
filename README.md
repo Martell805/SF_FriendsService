@@ -17,6 +17,21 @@ curl -i http://localhost:8080/health
 | --- | --- |
 | `GET /health` | `200 OK`, текст `OK` в UTF-8 |
 
+## Регистрация и рефералы
+
+Нужна база PostgreSQL из `docker compose up --wait db`. Тела запросов и ответов — JSON в UTF-8.
+Ошибки приходят как `{"error": "<код>", "message": "<описание>"}`.
+
+| Метод и путь | Параметры | Успешный ответ | Ошибки |
+| --- | --- | --- | --- |
+| `POST /users` | JSON `login`, необязательный `referralCode` | `200 OK`, `{id, login, referralCode, inviterId?}` | `400 invalid_json`, `400 invalid_login`, `400 invalid_referral_code`, `400 unknown_referral_code`, `409 login_taken` |
+| `GET /users/me` | Заголовок `X-User-Id` | `200 OK`, `{id, login, referralCode}` | `401 unauthorized` |
+| `GET /users/me/invitees` | Заголовок `X-User-Id` | `200 OK`, `{count, invitees: [{id, login}]}` | `401 unauthorized` |
+
+`POST /users` выдаёт постоянный код формата `[A-Z0-9]{8}`. С `referralCode` пользователь и приглашение создаются
+в одной транзакции, а в ответе появляется `inviterId`. Заголовок `X-User-Id` обязателен для защищённых маршрутов;
+отсутствующий или неизвестный ID даёт `401`.
+
 ## Веб-фреймворк
 
 Пакет `ru.vovandiya.friends.web` оборачивает `HttpServer` из модуля JDK `jdk.httpserver`.
@@ -86,7 +101,7 @@ User user = database.transaction(connection -> {
 - `Friendships` добавляет, проверяет и удаляет связь и возвращает список друзей. Порядок пары ID не влияет на результат.
   При принятии заявки сохраните решение и создайте дружбу в одной транзакции. При повторном решении работать со связью не нужно.
 
-Предметные HTTP-маршруты, генерация кодов и преобразование ошибок SQL в ответы API входят в части 2–4 плана.
+Маршруты регистрации и рефералов реализованы в части 2; заявки в друзья и список друзей входят в части 3–4 плана.
 
 ## Проверки
 
