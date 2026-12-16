@@ -23,6 +23,10 @@ checkstyle {
 }
 
 repositories {
+    // Зеркало Maven Central: обходит rate limit 429 у repo.maven.apache.org на раннерах GitHub Actions.
+    maven {
+        url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+    }
     mavenCentral()
 }
 
