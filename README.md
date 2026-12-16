@@ -16,6 +16,13 @@ curl -i http://localhost:8080/health
 | Метод и путь | Ответ |
 | --- | --- |
 | `GET /health` | `200 OK`, текст `OK` в UTF-8 |
+| `GET /hello` | `200 OK`, текст `Hello, Friends Service!` в UTF-8 |
+
+Пример запроса к приветствию
+
+```bash
+curl -i http://localhost:8080/hello
+```
 
 ## Веб-фреймворк
 
