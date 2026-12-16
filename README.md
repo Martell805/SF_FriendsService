@@ -101,7 +101,7 @@ FRIENDS_DB_TEST=true bash ./gradlew assemble checkstyleMain checkstyleTest jacoc
 в основном коде проекта.
 
 [GitHub Actions](.github/workflows/ci.yml) запускает независимые джобы `build`, `test`, `checkstyle` и `coverage`
-при push в `main`, открытии, переоткрытии или обновлении pull request в `master`. Джобы `test` и `coverage`
+при push в `master`, открытии, переоткрытии или обновлении pull request в `master`. Джобы `test` и `coverage`
 поднимают PostgreSQL через Compose. Результаты проверок и отчёт JaCoCo доступны в артефактах запуска.
 
 [Правила для участников и их ИИ-агентов](AGENTS.md)
