@@ -3,8 +3,10 @@ package ru.vovandiya.friends;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import ru.vovandiya.friends.api.ApiRoutes;
+import ru.vovandiya.friends.api.FriendRequestRoutes;
 import ru.vovandiya.friends.db.Database;
 import ru.vovandiya.friends.service.AccountService;
+import ru.vovandiya.friends.service.FriendRequestService;
 import ru.vovandiya.friends.web.Response;
 import ru.vovandiya.friends.web.WebServer;
 
@@ -22,7 +24,9 @@ public final class FriendsService {
     static WebServer createServer(InetSocketAddress address, Database database) {
         WebServer server = new WebServer(address);
         server.route("GET", "/health", request -> Response.text(200, "OK"));
-        ApiRoutes.register(server, new AccountService(database));
+        AccountService accounts = new AccountService(database);
+        ApiRoutes.register(server, accounts);
+        FriendRequestRoutes.register(server, accounts, new FriendRequestService(database));
         return server;
     }
 }

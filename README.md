@@ -101,7 +101,59 @@ User user = database.transaction(connection -> {
 - `Friendships` добавляет, проверяет и удаляет связь и возвращает список друзей. Порядок пары ID не влияет на результат.
   При принятии заявки сохраните решение и создайте дружбу в одной транзакции. При повторном решении работать со связью не нужно.
 
-Маршруты регистрации и рефералов реализованы в части 2; заявки в друзья и список друзей входят в части 3–4 плана.
+## Заявки в друзья
+
+Маршруты используют тот же заголовок `X-User-Id` и формат ошибок, что и `GET /users/me`.
+В POST передавайте `Content-Type: application/json` и объект с одним полем (до 1024 байт).
+Значение поля — положительное целое число в диапазоне Java `long`. ID отправителя берётся из заголовка.
+
+| Метод и путь | Параметры | Ответ `200 OK` |
+| --- | --- | --- |
+| `POST /friend-requests` | `{"recipientId":2}` | Заявка `pending`. Повтор возвращает тот же ID |
+| `GET /friend-requests/incoming` | Без тела | Только свои входящие `pending` по возрастанию ID |
+| `POST /friend-requests/accept` | `{"requestId":1}` | Заявка `accepted` |
+| `POST /friend-requests/reject` | `{"requestId":1}` | Заявка `rejected` |
+
+POST возвращает объект заявки. GET возвращает количество и массив таких объектов.
+
+```json
+{"count":1,"requests":[{"id":1,"senderId":1,"recipientId":2,"status":"pending"}]}
+```
+
+- `400` — `invalid_json` (формат тела), `invalid_id` (значение ID) или `self_request` (отправка себе).
+- `401 unauthorized` — заголовок отсутствует, некорректен или пользователь не найден.
+- `403 not_recipient` — решение пытается принять другой пользователь.
+- `404` — `recipient_not_found` или `request_not_found`.
+- `409` — `incoming_request_exists` (встречная заявка), `already_friends` или `decision_conflict` (смена решения).
+
+Принятие заявки и создание дружбы выполняются в одной транзакции. Повтор решения возвращает `200`
+без изменения данных, в том числе после удаления дружбы. После отклонения можно создать новую заявку.
+Реферальная связь сохраняется при любом решении.
+
+### Проверка через PowerShell
+
+Запустите БД и приложение. В другом терминале зарегистрируйте двух пользователей и передайте полученные ID
+в маршруты заявок. При каждом запуске примера создаётся новая пара пользователей.
+
+```powershell
+$base = 'http://localhost:8080'
+$post = @{ Method = 'Post'; ContentType = 'application/json' }
+$key = [guid]::NewGuid().ToString('N')
+$a = Invoke-RestMethod "$base/users" @post -Body (@{ login = "a-$key" } | ConvertTo-Json)
+$body = @{ login = "b-$key"; referralCode = $a.referralCode } | ConvertTo-Json
+$b = Invoke-RestMethod "$base/users" @post -Body $body
+$sender = @{ 'X-User-Id' = "$($a.id)" }
+$recipient = @{ 'X-User-Id' = "$($b.id)" }
+$url = "$base/friend-requests"
+$body = @{ recipientId = $b.id } | ConvertTo-Json
+$pending = Invoke-RestMethod $url @post -Headers $sender -Body $body
+Invoke-RestMethod "$url/incoming" -Headers $recipient
+$decision = @{ requestId = $pending.id } | ConvertTo-Json
+Invoke-RestMethod "$url/accept" @post -Headers $recipient -Body $decision
+Invoke-RestMethod "$url/incoming" -Headers $recipient
+```
+
+До принятия ожидается `count = 1`, после — `count = 0`. Для проверки отказа замените `/accept` на `/reject`.
 
 ## Проверки
 

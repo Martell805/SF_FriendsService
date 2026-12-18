@@ -28,7 +28,7 @@ public final class ApiRoutes {
         server.route("GET", "/users/me/invitees", api(request -> readInvitees(request, accounts)));
     }
 
-    private static Handler api(Endpoint endpoint) {
+    static Handler api(Endpoint endpoint) {
         return request -> {
             try {
                 return endpoint.handle(request);
@@ -90,7 +90,7 @@ public final class ApiRoutes {
         return Json.json(200, response);
     }
 
-    private static User requireCurrentUser(Request request, AccountService accounts) throws SQLException {
+    static User requireCurrentUser(Request request, AccountService accounts) throws SQLException {
         String header = request.header(USER_ID_HEADER);
         if (header == null || header.isBlank()) {
             throw ApiException.unauthorized("Header X-User-Id is required");
@@ -115,7 +115,7 @@ public final class ApiRoutes {
     }
 
     @FunctionalInterface
-    private interface Endpoint {
+    interface Endpoint {
         Response handle(Request request) throws IOException, SQLException;
     }
 }
