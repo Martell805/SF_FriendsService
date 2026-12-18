@@ -34,6 +34,14 @@ public final class Users {
         }
     }
 
+    public Optional<User> findByLogin(String login) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT id, login, referral_code FROM users WHERE login = ?")) {
+            statement.setString(1, login);
+            return readOne(statement);
+        }
+    }
+
     public Optional<User> findByReferralCode(String code) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT id, login, referral_code FROM users WHERE referral_code = ?")) {

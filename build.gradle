@@ -23,10 +23,15 @@ checkstyle {
 }
 
 repositories {
+    // Зеркало Maven Central: обходит rate limit 429 у repo.maven.apache.org на раннерах GitHub Actions.
+    maven {
+        url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+    }
     mavenCentral()
 }
 
 dependencies {
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.2'
     implementation 'org.postgresql:postgresql:42.7.11'
     testImplementation platform('org.junit:junit-bom:6.0.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
