@@ -36,6 +36,10 @@ public final class AccountService {
         }
         return database.transaction(connection -> {
             Users users = new Users(connection);
+            if (users.findByLogin(login).isPresent()) {
+                throw new RegistrationException(RegistrationException.Reason.LOGIN_TAKEN,
+                        "Login '" + login + "' is already taken");
+            }
             Long inviterId = null;
             if (referralCode != null) {
                 inviterId = users.findByReferralCode(referralCode)

@@ -142,6 +142,24 @@ class AccountServiceTest {
     }
 
     @Test
+    void rejectsTakenLoginBeforeLookingUpReferralCode() throws SQLException {
+        String login = TestDatabase.newLogin();
+        String unknownCode = TestDatabase.newCode();
+        try {
+            accounts.register(login, null);
+            RegistrationException failure = assertThrows(RegistrationException.class,
+                    () -> accounts.register(login, unknownCode));
+
+            assertEquals(RegistrationException.Reason.LOGIN_TAKEN, failure.reason());
+            assertEquals(1, TestDatabase.countUsers(database, login));
+            assertTrue(database.transaction(
+                    connection -> new Users(connection).findByReferralCode(unknownCode)).isEmpty());
+        } finally {
+            TestDatabase.deleteUsers(database, login);
+        }
+    }
+
+    @Test
     void rejectsTakenLoginAndKeepsExistingUserAndInvitation() throws SQLException {
         String inviterLogin = TestDatabase.newLogin();
         String login = TestDatabase.newLogin();

@@ -134,6 +134,23 @@ class RegistrationApiTest {
             TestDatabase.deleteUsers(database, inviteeLogin, inviterLogin);
         }
     }
+
+    @Test
+    void rejectsTakenLoginBeforeUnknownReferralCode() throws Exception {
+        String login = TestDatabase.newLogin();
+        String unknownCode = TestDatabase.newCode();
+        try {
+            register("{\"login\": \"" + login + "\"}");
+            String payload = "{\"login\": \"" + login + "\", \"referralCode\": \"" + unknownCode + "\"}";
+            assertError(register(payload), 409, "login_taken");
+            assertEquals(1, TestDatabase.countUsers(database, login));
+            assertTrue(database.transaction(
+                    connection -> new Users(connection).findByReferralCode(unknownCode)).isEmpty());
+        } finally {
+            TestDatabase.deleteUsers(database, login);
+        }
+    }
+
     @Test
     void rejectsUnknownReferralCodeWithoutCreatingRecords() throws Exception {
         String login = TestDatabase.newLogin();
