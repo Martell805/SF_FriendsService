@@ -155,6 +155,42 @@ Invoke-RestMethod "$url/incoming" -Headers $recipient
 
 До принятия ожидается `count = 1`, после — `count = 0`. Для проверки отказа замените `/accept` на `/reject`.
 
+## Список друзей
+
+Оба маршрута определяют текущего пользователя по заголовку `X-User-Id`. Тело запроса не требуется.
+
+| Метод и путь | Параметры | Успешный ответ | Ошибки |
+| --- | --- | --- | --- |
+| `GET /friends` | Без параметров | `200 OK`, `{"count":1,"friends":[{"id":2,"login":"bob"}]}` | `401 unauthorized` |
+| `DELETE /friends` | В строке запроса `?friendId=2` | `204 No Content` без тела, в том числе при повторе | `400 invalid_id`, `401 unauthorized` |
+
+Список содержит только текущих друзей в порядке возрастания ID. Пустой список — `{"count":0,"friends":[]}`.
+Любой участник может удалить дружбу сразу у обоих. Если связи нет, ответ также будет `204`.
+Приглашение по реферальному коду и статус заявки `accepted` сохраняются. Повторное принятие той же заявки
+возвращает `200` без восстановления дружбы. Чтобы снова стать друзьями, нужно принять новую заявку.
+
+- `400 invalid_id` — укажите единственный параметр `friendId` с положительным целым ID другого пользователя
+  в диапазоне Java `long`.
+- `401 unauthorized` — заголовок `X-User-Id` отсутствует, некорректен или пользователь не найден.
+
+Выполните [пример с принятием заявки](#проверка-через-powershell) и продолжите в том же окне PowerShell.
+
+```powershell
+Invoke-RestMethod "$base/friends" -Headers $sender
+Invoke-RestMethod "$base/friends" -Headers $recipient
+$removeUrl = "$base/friends?friendId=$($b.id)"
+1..2 | ForEach-Object {
+    (Invoke-WebRequest -UseBasicParsing -Method Delete -Uri $removeUrl -Headers $sender).StatusCode
+}
+Invoke-RestMethod "$url/accept" @post -Headers $recipient -Body $decision
+Invoke-RestMethod "$base/friends" -Headers $sender
+Invoke-RestMethod "$base/friends" -Headers $recipient
+Invoke-RestMethod "$base/users/me/invitees" -Headers $sender
+```
+
+Сначала в каждом списке по одному другу. Оба удаления возвращают `204`. После повторного принятия
+оба списка пусты, а в списке приглашённых у отправителя остаётся второй пользователь.
+
 ## Проверки
 
 ```bash
@@ -171,7 +207,7 @@ FRIENDS_DB_TEST=true bash ./gradlew assemble checkstyleMain checkstyleTest jacoc
 при push в `master`, открытии, переоткрытии или обновлении pull request в `master`. Джобы `test` и `coverage`
 поднимают PostgreSQL через Compose. Результаты проверок и отчёт JaCoCo доступны в артефактах запуска.
 
-[Правила для участников и их ИИ-агентов](AGENTS.md)
+[Правила для участников](AGENTS.md)
 
 ## План по ТЗ на пять частей
 
