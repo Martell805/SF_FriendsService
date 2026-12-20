@@ -78,14 +78,17 @@ public final class ApiRoutes {
 
     private static Response readInvitees(Request request, AccountService accounts) throws SQLException {
         User user = requireCurrentUser(request, accounts);
-        List<UserSummary> invitees = accounts.listInvitees(user.id());
+        return userList("invitees", accounts.listInvitees(user.id()));
+    }
+
+    static Response userList(String field, List<UserSummary> users) {
         ObjectNode response = Json.object();
-        response.put("count", invitees.size());
-        ArrayNode items = response.putArray("invitees");
-        for (UserSummary invitee : invitees) {
+        response.put("count", users.size());
+        ArrayNode items = response.putArray(field);
+        for (UserSummary user : users) {
             ObjectNode item = items.addObject();
-            item.put("id", invitee.id());
-            item.put("login", invitee.login());
+            item.put("id", user.id());
+            item.put("login", user.login());
         }
         return Json.json(200, response);
     }

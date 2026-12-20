@@ -1,5 +1,6 @@
 package ru.vovandiya.friends;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -30,6 +31,7 @@ import ru.vovandiya.friends.db.Friendships;
 import ru.vovandiya.friends.db.Referral;
 import ru.vovandiya.friends.db.Referrals;
 import ru.vovandiya.friends.db.RequestStatus;
+import ru.vovandiya.friends.db.UserSummary;
 import ru.vovandiya.friends.web.WebServer;
 
 class FriendRequestApiTest {
@@ -38,6 +40,7 @@ class FriendRequestApiTest {
     private static final String INCOMING = REQUESTS + "/incoming";
     private static final String ACCEPT = REQUESTS + "/accept";
     private static final String REJECT = REQUESTS + "/reject";
+    private static final String FRIENDS = "/friends";
 
     private final Database database = Database.fromEnvironment();
     private final HttpClient client = HttpClient.newHttpClient();
@@ -61,6 +64,8 @@ class FriendRequestApiTest {
             assertError(call(null, path, body, 401), "unauthorized");
             assertError(call("bad-id", path, body, 401), "unauthorized");
         }
+        assertFriendsUnauthorized(null);
+        assertFriendsUnauthorized("bad-id");
     }
 
     @Nested
@@ -165,12 +170,61 @@ class FriendRequestApiTest {
             assertEquals(recipient, before.get("invitees").get(0).get("id").asLong());
             long id = send(sender, recipient, 200).get("id").asLong();
             assertState(id, RequestStatus.PENDING, false);
+            assertFriends(sender);
+            assertFriends(recipient);
             JsonNode accepted = decide(recipient, id, ACCEPT, 200);
             assertState(id, RequestStatus.ACCEPTED, true);
-            database.transaction(connection -> new Friendships(connection).remove(sender, recipient));
+            assertFriends(sender, new UserSummary(recipient, recipientLogin));
+            assertFriends(recipient, new UserSummary(sender, senderLogin));
+
+            removeFriend(sender, recipient);
+            assertState(id, RequestStatus.ACCEPTED, false);
+            assertFriends(sender);
+            assertFriends(recipient);
+            removeFriend(sender, recipient);
+            assertState(id, RequestStatus.ACCEPTED, false);
             assertEquals(accepted, decide(recipient, id, ACCEPT, 200));
             assertState(id, RequestStatus.ACCEPTED, false);
+            assertFriends(sender);
+            assertFriends(recipient);
             assertEquals(before, call(Long.toString(sender), "/users/me/invitees", null, 200));
+        }
+
+        @Test
+        void listsBothSidesInIdOrderAndRemovesOnlyTheSelectedFriendship() throws Exception {
+            long otherRequest = send(other, recipient, 200).get("id").asLong();
+            decide(recipient, otherRequest, ACCEPT, 200);
+            long senderRequest = send(sender, recipient, 200).get("id").asLong();
+            decide(recipient, senderRequest, ACCEPT, 200);
+            UserSummary recipientSummary = new UserSummary(recipient, recipientLogin);
+            UserSummary otherSummary = new UserSummary(other, otherLogin);
+            assertFriends(recipient, new UserSummary(sender, senderLogin), otherSummary);
+            assertFriends(sender, recipientSummary);
+            assertFriends(other, recipientSummary);
+
+            removeFriend(other, sender);
+            assertState(senderRequest, RequestStatus.ACCEPTED, true);
+            removeFriend(recipient, sender);
+            assertState(senderRequest, RequestStatus.ACCEPTED, false);
+            assertFriends(sender);
+            assertFriends(recipient, otherSummary);
+            assertFriends(other, recipientSummary);
+        }
+
+        @Test
+        void rejectsUnknownUserAndInvalidDeletionParametersWithoutChangingFriendship() throws Exception {
+            long id = send(sender, recipient, 200).get("id").asLong();
+            decide(recipient, id, ACCEPT, 200);
+            assertFriendsUnauthorized(Long.toString(Long.MAX_VALUE));
+            for (String query : List.of("", "?friendId=", "?friendId=abc", "?friendId=0", "?friendId=-1",
+                    "?friendId=1.5", "?friendId=9223372036854775808", "?friendId=" + sender, "?friendId%3D" + recipient,
+                    "?friendId=" + recipient + "&friendId=" + other, "?userId=" + other + "&friendId=" + recipient)) {
+                HttpResponse<String> response = delete(Long.toString(sender), FRIENDS + query);
+                assertError(assertJson(response, 400), "invalid_id");
+            }
+            assertState(id, RequestStatus.ACCEPTED, true);
+            assertFriends(sender, new UserSummary(recipient, recipientLogin));
+            assertFriends(recipient, new UserSummary(sender, senderLogin));
         }
 
         @Test
@@ -179,6 +233,8 @@ class FriendRequestApiTest {
             JsonNode rejected = decide(recipient, id, REJECT, 200);
             assertEquals("rejected", rejected.get("status").asText());
             assertIncoming(recipient);
+            assertFriends(sender);
+            assertFriends(recipient);
             JsonNode next = send(sender, recipient, 200);
             assertNotEquals(id, next.get("id").asLong());
             assertEquals(rejected, decide(recipient, id, REJECT, 200));
@@ -217,6 +273,18 @@ class FriendRequestApiTest {
             assertEquals(JSON.valueToTree(expected), body.get("requests"));
         }
 
+        private void assertFriends(long userId, UserSummary... expected) throws Exception {
+            JsonNode body = call(Long.toString(userId), FRIENDS, null, 200);
+            assertEquals(expected.length, body.get("count").intValue());
+            assertArrayEquals(expected, JSON.treeToValue(body.get("friends"), UserSummary[].class));
+        }
+
+        private void removeFriend(long userId, long friendId) throws Exception {
+            HttpResponse<String> response = delete(Long.toString(userId), FRIENDS + "?friendId=" + friendId);
+            assertEquals(204, response.statusCode(), response.body());
+            assertEquals("", response.body());
+        }
+
         private JsonNode decide(long userId, long id, String path, int status) throws Exception {
             return call(Long.toString(userId), path, "{\"requestId\":" + id + "}", status);
         }
@@ -227,16 +295,34 @@ class FriendRequestApiTest {
         assertFalse(body.get("message").asText().isBlank());
     }
 
-    private JsonNode call(String user, String path, String body, int expected) throws Exception {
+    private void assertFriendsUnauthorized(String user) throws Exception {
+        assertError(call(user, FRIENDS, null, 401), "unauthorized");
+        assertError(assertJson(delete(user, FRIENDS + "?friendId=1"), 401), "unauthorized");
+    }
+
+    private HttpRequest.Builder request(String user, String path) {
         URI uri = URI.create("http://127.0.0.1:" + server.port() + path);
         HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5));
         if (user != null) {
             request.header("X-User-Id", user);
         }
+        return request;
+    }
+
+    private HttpResponse<String> delete(String user, String path) throws Exception {
+        return client.send(request(user, path).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JsonNode call(String user, String path, String body, int expected) throws Exception {
+        HttpRequest.Builder request = request(user, path);
         if (body != null) {
             request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
         }
         HttpResponse<String> response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return assertJson(response, expected);
+    }
+
+    private JsonNode assertJson(HttpResponse<String> response, int expected) throws IOException {
         assertEquals(expected, response.statusCode(), response.body());
         assertEquals("application/json; charset=utf-8", response.headers().firstValue("Content-Type").orElseThrow());
         return JSON.readTree(response.body());
